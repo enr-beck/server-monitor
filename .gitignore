@@ -1,0 +1,11 @@
+# Persönliche Serverdaten
+config.ini
+
+# Schlüssel gehören nie ins Repo
+*.pem
+*.key
+id_*
+
+# Build-Ergebnis
+*.exe
+*.pdb
