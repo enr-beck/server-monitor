@@ -21,6 +21,6 @@ Pushing a tag such as `v1.0.0` builds the app on GitHub and publishes it as a re
 
 ## Usage
 
-See [GUIDE.md](GUIDE.md) for setup and operation.
+See [GUIDE.md](GUIDE.md) for setup and operation, including how to create a [dedicated monitoring user](GUIDE.md#recommended-a-dedicated-monitoring-user) without root privileges.
 
 `config.ini` is created on first start and is deliberately not checked in.
