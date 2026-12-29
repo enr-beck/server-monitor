@@ -1,8 +1,18 @@
 # server-monitor
 
-Kleine Windows-Tray-App (`ServerTray.exe`), die CPU, RAM und Festplatte eines Linux-Servers per SSH anzeigt und bei Ausfällen meldet.
+A small Windows tray app (`ServerTray.exe`) that shows CPU, RAM and disk usage of a Linux server via SSH and notifies you when it goes down.
 
-- **Bauen:** `build.cmd` ausführen. Es wird nur der in Windows enthaltene C#-Compiler gebraucht.
-- **Einrichten und bedienen:** siehe [ANLEITUNG.md](ANLEITUNG.md)
+- **No agent:** nothing to install on the server, a regular SSH user is enough
+- **At a glance:** CPU load as a number in the tray, color-coded by the highest value of CPU, RAM and disk
+- **Details on click:** usage, CPU history, load, uptime and response time
+- **Notifications:** outage, recovery and sustained high load, plus an optional website check
 
-Die `config.ini` entsteht beim ersten Start und wird bewusst nicht eingecheckt.
+## Build
+
+Run `build.cmd`. It only needs the C# compiler included in Windows.
+
+## Usage
+
+See [GUIDE.md](GUIDE.md) for setup and operation.
+
+`config.ini` is created on first start and is deliberately not checked in.

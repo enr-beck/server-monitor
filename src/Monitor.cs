@@ -1,5 +1,5 @@
-// Überwachungslogik ohne Oberfläche: Konfiguration, SSH-Messwerte, Erreichbarkeit, Alarme.
-// Bewusst C# 5, damit der in Windows enthaltene Compiler genügt.
+// Monitoring logic without UI: configuration, SSH metrics, reachability, alarms.
+// Deliberately C# 5, so the compiler included in Windows is sufficient.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -30,42 +30,43 @@ namespace ServerTray
         public string SshProgram = "";
 
         public const string Template =
-@"# ServerTray - nach dem Speichern im Tray-Menü ""Konfiguration neu laden"" wählen.
-# Hier gehören keine Passwörter hinein. Die Anmeldung läuft über deinen SSH-Key.
+@"# ServerTray - after saving, choose ""Reload configuration"" in the tray menu.
+# Do not put passwords in here. Login uses your SSH key.
 
-# Anzeigename
+# Display name
 name = Hetzner
 
-# IP-Adresse oder Hostname des Servers
+# IP address or hostname of the server
 host =
 port = 22
-benutzer =
+user =
 
-# Pfad zum privaten Schlüssel. Leer = SSH-Standard (~/.ssh, ssh-agent)
+# Path to the private key. Empty = SSH defaults (~/.ssh, ssh-agent)
 key =
 
-# Optional: Website, die zusätzlich geprüft wird, z. B. https://example.com
+# Optional: website to check as well, e.g. https://example.com
 url =
 
-# Überwachtes Laufwerk / Mountpoint
-festplatte = /
+# Monitored drive / mount point
+disk = /
 
-# Messabstand in Sekunden (mindestens 5)
-intervall = 10
+# Seconds between measurements (at least 5)
+interval = 10
 
-# Ab wann gelb bzw. rot (Prozent)
-warnung = 75
-kritisch = 90
+# Thresholds for yellow and red (percent)
+warning = 75
+critical = 90
 
-# Meldung, wenn ein Wert so viele Minuten am Stück kritisch ist
-alarm_minuten = 5
+# Notify when a value has been critical for this many minutes in a row
+alarm_minutes = 5
 
-# Gegencheck, ob dein eigenes Internet funktioniert (nur bei Ausfall benutzt)
+# Cross-check whether your own internet works (only used when a check fails)
 internet_check = 1.1.1.1:443, 8.8.8.8:53
 
-# Optional: anderer SSH-Client. Leer = der von Windows
-ssh_programm =
+# Optional: a different SSH client. Empty = the one included in Windows
+ssh_program =
 ";
+
 
         public static Config Parse(string text)
         {
@@ -82,16 +83,16 @@ ssh_programm =
                     case "name": if (v != "") c.Name = v; break;
                     case "host": c.Host = v; break;
                     case "port": c.Port = (int)Num(k, v, 1, 65535, 22); break;
-                    case "benutzer": c.User = v; break;
+                    case "user": c.User = v; break;
                     case "key": c.KeyPath = Environment.ExpandEnvironmentVariables(v.Trim('"')); break;
                     case "url": c.Url = v; break;
-                    case "festplatte": if (v != "") c.Disk = v; break;
-                    case "intervall": c.Interval = (int)Num(k, v, 5, 3600, 10); break;
-                    case "warnung": c.Warn = Num(k, v, 1, 100, 75); break;
-                    case "kritisch": c.Critical = Num(k, v, 1, 100, 90); break;
-                    case "alarm_minuten": c.AlarmMinutes = (int)Num(k, v, 1, 1440, 5); break;
+                    case "disk": if (v != "") c.Disk = v; break;
+                    case "interval": c.Interval = (int)Num(k, v, 5, 3600, 10); break;
+                    case "warning": c.Warn = Num(k, v, 1, 100, 75); break;
+                    case "critical": c.Critical = Num(k, v, 1, 100, 90); break;
+                    case "alarm_minutes": c.AlarmMinutes = (int)Num(k, v, 1, 1440, 5); break;
                     case "internet_check": c.InternetCheck = v; break;
-                    case "ssh_programm": c.SshProgram = Environment.ExpandEnvironmentVariables(v.Trim('"')); break;
+                    case "ssh_program": c.SshProgram = Environment.ExpandEnvironmentVariables(v.Trim('"')); break;
                 }
             }
             if (c.KeyPath.StartsWith("~"))
@@ -104,24 +105,24 @@ ssh_programm =
             if (v == "") return dflt;
             double d;
             if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || d < min || d > max)
-                throw new FormatException("\"" + key + "\" muss zwischen " + min + " und " + max + " liegen.");
+                throw new FormatException("\"" + key + "\" must be between " + min + " and " + max + ".");
             return d;
         }
 
-        // Liefert null, wenn alles passt, sonst den Grund.
+        // Returns null if everything is fine, otherwise the reason.
         public string Problem()
         {
-            if (Host == "") return "In der Konfiguration fehlt \"host\".";
-            if (User == "") return "In der Konfiguration fehlt \"benutzer\".";
-            // Strenge Prüfung, damit kein Wert als ssh-Option durchgeht.
-            if (!Regex.IsMatch(Host, @"^[A-Za-z0-9][A-Za-z0-9.:\-]*$")) return "\"host\" ist ungültig.";
-            if (!Regex.IsMatch(User, @"^[A-Za-z0-9_][A-Za-z0-9._\-]*$")) return "\"benutzer\" ist ungültig.";
-            if (!Regex.IsMatch(Disk, @"^/[A-Za-z0-9._/\-]*$")) return "\"festplatte\" ist ungültig.";
-            if (KeyPath.Contains("\"")) return "\"key\" ist ungültig.";
-            if (KeyPath != "" && !File.Exists(KeyPath)) return "SSH-Key nicht gefunden: " + KeyPath;
+            if (Host == "") return "\"host\" is missing in the configuration.";
+            if (User == "") return "\"user\" is missing in the configuration.";
+            // Strict validation so that no value can be passed off as an ssh option.
+            if (!Regex.IsMatch(Host, @"^[A-Za-z0-9][A-Za-z0-9.:\-]*$")) return "\"host\" is invalid.";
+            if (!Regex.IsMatch(User, @"^[A-Za-z0-9_][A-Za-z0-9._\-]*$")) return "\"user\" is invalid.";
+            if (!Regex.IsMatch(Disk, @"^/[A-Za-z0-9._/\-]*$")) return "\"disk\" is invalid.";
+            if (KeyPath.Contains("\"")) return "\"key\" is invalid.";
+            if (KeyPath != "" && !File.Exists(KeyPath)) return "SSH key not found: " + KeyPath;
             Uri u;
             if (Url != "" && (!Uri.TryCreate(Url, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")))
-                return "\"url\" muss mit http:// oder https:// beginnen.";
+                return "\"url\" must start with http:// or https://.";
             return null;
         }
     }
@@ -136,13 +137,13 @@ ssh_programm =
         public DateTime Time;
     }
 
-    // Wandelt die Zeilen des Server-Skripts in Messwerte um.
+    // Turns the lines printed by the remote script into metrics.
     public class MetricsParser
     {
         readonly Dictionary<string, string> block = new Dictionary<string, string>();
         double lastTotal = -1, lastIdle;
 
-        // Gibt am Blockende (END) Messwerte zurück, sonst null.
+        // Returns metrics at the end of a block (END), otherwise null.
         public Metrics Feed(string line)
         {
             line = line.Trim();
@@ -158,7 +159,7 @@ ssh_programm =
 
             double[] cpu = Nums("cpu");
             double total = 0;
-            // Nur die ersten 8 Felder: "guest" ist in "user" schon enthalten.
+            // Only the first 8 fields: "guest" is already included in "user".
             for (int i = 0; i < cpu.Length && i < 8; i++) total += cpu[i];
             double idle = At(cpu, 3) + At(cpu, 4);
             if (lastTotal >= 0 && total > lastTotal)
@@ -172,9 +173,9 @@ ssh_programm =
             m.MemUsedKb = Math.Max(0, m.MemTotalKb - avail);
             m.Ram = m.MemTotalKb > 0 ? Clamp(100 * m.MemUsedKb / m.MemTotalKb) : 0;
 
-            double[] disk = Nums("disk"); // Größe, belegt, frei
+            double[] disk = Nums("disk"); // size, used, available
             m.DiskTotalKb = At(disk, 0); m.DiskUsedKb = At(disk, 1);
-            double usable = m.DiskUsedKb + At(disk, 2); // wie "df": reservierte Blöcke ausgenommen
+            double usable = m.DiskUsedKb + At(disk, 2); // like "df": excludes reserved blocks
             m.Disk = usable > 0 ? Clamp(100 * m.DiskUsedKb / usable) : 0;
 
             double[] load = Nums("load");
@@ -206,10 +207,10 @@ ssh_programm =
     public class Snapshot
     {
         public State State = State.Starting;
-        public Metrics Metrics;          // null, wenn keine aktuellen Werte vorliegen
+        public Metrics Metrics;          // null if there are no current values
         public string SshError;
         public int? LatencyMs;
-        public bool? UrlOk;              // null = nicht geprüft
+        public bool? UrlOk;              // null = not checked
         public string UrlDetail = "";
         public DateTime? DownSince;
         public string ConfigProblem;
@@ -250,7 +251,7 @@ ssh_programm =
         public void Start()
         {
             if (s.ConfigProblem != null) return;
-            new Thread(CheckLoop) { IsBackground = true, Name = "Erreichbarkeit" }.Start();
+            new Thread(CheckLoop) { IsBackground = true, Name = "Reachability" }.Start();
             new Thread(SshLoop) { IsBackground = true, Name = "SSH" }.Start();
         }
 
@@ -299,14 +300,14 @@ ssh_programm =
             Notices.Enqueue(new Notice { Bad = bad, Title = title, Text = text });
         }
 
-        // ---------- Erreichbarkeit ----------
+        // ---------- Reachability ----------
 
         void CheckLoop()
         {
             do
             {
                 try { CheckOnce(); }
-                catch (Exception ex) { lock (gate) s.UrlDetail = "Prüfung fehlgeschlagen: " + ex.Message; }
+                catch (Exception ex) { lock (gate) s.UrlDetail = "Check failed: " + ex.Message; }
             }
             while (WaitHandle.WaitAny(new WaitHandle[] { stop, wakeCheck }, Cfg.Interval * 1000) != 0);
         }
@@ -317,8 +318,8 @@ ssh_programm =
             lock (gate)
             {
                 fresh = Fresh();
-                // Laufende Messwerte beweisen Erreichbarkeit. Dann den SSH-Port nur jede
-                // Minute anklopfen, damit das Server-Log nicht vollläuft.
+                // Incoming metrics prove reachability. In that case probe the SSH port only
+                // once a minute to avoid flooding the server log.
                 probe = !fresh || (DateTime.UtcNow - lastProbe).TotalSeconds >= 60;
                 checkUrl = Cfg.Url != "" &&
                     (urlFailures > 0 || (DateTime.UtcNow - lastUrl).TotalSeconds >= Math.Max(30, Cfg.Interval));
@@ -336,7 +337,7 @@ ssh_programm =
             State st;
             lock (gate) st = s.State;
             if (Cfg.Url != "" && (st == State.Down || st == State.LocalOffline))
-                lock (gate) { s.UrlOk = null; s.UrlDetail = "nicht geprüft"; }
+                lock (gate) { s.UrlOk = null; s.UrlDetail = "not checked"; }
             else if (checkUrl) CheckUrl();
 
             lock (gate)
@@ -357,7 +358,7 @@ ssh_programm =
                 s.DownSince = null;
                 if (s.State != State.Up && s.State != State.Degraded) { s.State = State.Up; wakeSsh.Set(); }
             }
-            if (back != null) Say(false, Cfg.Name + " ist wieder erreichbar", "Ausfall dauerte " + back + ".");
+            if (back != null) Say(false, Cfg.Name + " is reachable again", "Outage lasted " + back + ".");
         }
 
         void MarkFailure()
@@ -368,14 +369,14 @@ ssh_programm =
             {
                 if (!internet)
                 {
-                    // Kein Urteil über den Server möglich. Ein bereits gemeldeter Ausfall bleibt bestehen.
+                    // No verdict on the server possible. An outage already reported stays in place.
                     failures = 0;
                     if (s.State != State.Down) s.State = State.LocalOffline;
                 }
                 else
                 {
                     if (failures++ == 0) firstFailure = DateTime.UtcNow;
-                    // Erst der zweite Fehlschlag zählt, ein einzelner Aussetzer löst nichts aus.
+                    // Only the second failure counts, a single hiccup triggers nothing.
                     if (failures >= 2 && s.State != State.Down)
                     {
                         s.State = State.Down; s.DownSince = firstFailure; announce = true;
@@ -385,7 +386,7 @@ ssh_programm =
             if (announce)
             {
                 KillSsh();
-                Say(true, Cfg.Name + " ist nicht erreichbar", Cfg.Host + ":" + Cfg.Port + " antwortet nicht.");
+                Say(true, Cfg.Name + " is unreachable", Cfg.Host + ":" + Cfg.Port + " does not respond.");
             }
             else if (internet) { lock (gate) if (failures == 1) wakeSoon = true; }
             if (wakeSoon) { wakeSoon = false; if (!stop.WaitOne(3000)) wakeCheck.Set(); }
@@ -403,7 +404,7 @@ ssh_programm =
                 any = true;
                 if (TcpProbe(p[0], port, 3000) != null) return true;
             }
-            return !any; // ohne Gegencheck gilt jeder Fehlschlag als Serverausfall
+            return !any; // without a cross-check every failure counts as a server outage
         }
 
         public static int? TcpProbe(string host, int port, int timeoutMs)
@@ -448,15 +449,15 @@ ssh_programm =
             {
                 var rs = ex.Response as HttpWebResponse;
                 if (rs != null) { detail = "HTTP " + (int)rs.StatusCode; rs.Close(); }
-                else if (ex.Status == WebExceptionStatus.TrustFailure) detail = "Zertifikat ungültig";
-                else if (ex.Status == WebExceptionStatus.Timeout) detail = "Zeitüberschreitung";
-                else if (ex.Status == WebExceptionStatus.NameResolutionFailure) detail = "Name nicht auflösbar";
-                else detail = "keine Verbindung";
+                else if (ex.Status == WebExceptionStatus.TrustFailure) detail = "invalid certificate";
+                else if (ex.Status == WebExceptionStatus.Timeout) detail = "timed out";
+                else if (ex.Status == WebExceptionStatus.NameResolutionFailure) detail = "name not resolvable";
+                else detail = "no connection";
             }
-            // Fehler ohne funktionierendes Internet sagen nichts über die Website aus.
+            // Errors without working internet say nothing about the website.
             if (!ok && !detail.StartsWith("HTTP") && !InternetWorks())
             {
-                lock (gate) { s.UrlOk = null; s.UrlDetail = "nicht geprüft"; }
+                lock (gate) { s.UrlOk = null; s.UrlDetail = "not checked"; }
                 return;
             }
             bool sayDown = false, sayUp = false;
@@ -466,14 +467,14 @@ ssh_programm =
                 if (ok) { urlFailures = 0; s.UrlOk = true; sayUp = urlAlarm; urlAlarm = false; }
                 else if (++urlFailures >= 2) { s.UrlOk = false; sayDown = !urlAlarm; urlAlarm = true; }
             }
-            if (sayDown) Say(true, Cfg.Name + ": Website gestört", Cfg.Url + " – " + detail);
-            if (sayUp) Say(false, Cfg.Name + ": Website wieder da", Cfg.Url + " – " + detail);
+            if (sayDown) Say(true, Cfg.Name + ": website is down", Cfg.Url + " – " + detail);
+            if (sayUp) Say(false, Cfg.Name + ": website is back", Cfg.Url + " – " + detail);
         }
 
-        // ---------- Messwerte per SSH ----------
+        // ---------- Metrics via SSH ----------
 
-        // Eine dauerhafte Sitzung statt eines Logins pro Messung. Bricht die Verbindung ab,
-        // scheitert "echo" und das Skript beendet sich auf dem Server selbst.
+        // One permanent session instead of one login per measurement. If the connection drops,
+        // "echo" fails and the script on the server exits by itself.
         public static string RemoteScript(Config c)
         {
             return ("\nLC_ALL=C; export LC_ALL\n" +
@@ -505,11 +506,11 @@ ssh_programm =
 
                 bool gotData = false; string error;
                 try { error = RunSsh(ref gotData); }
-                catch (System.ComponentModel.Win32Exception ex) { error = "SSH-Client startet nicht: " + ex.Message; }
-                catch (IOException) { error = "SSH-Verbindung abgebrochen"; }
+                catch (System.ComponentModel.Win32Exception ex) { error = "SSH client does not start: " + ex.Message; }
+                catch (IOException) { error = "SSH connection lost"; }
                 if (stop.WaitOne(0)) return;
                 lock (gate) s.SshError = error;
-                // Bei Fehlern langsamer werden, sonst sperrt z. B. fail2ban die eigene IP.
+                // Back off on errors, otherwise fail2ban or similar may block our own IP.
                 delay = gotData ? 5 : Math.Min(300, Math.Max(30, delay * 2));
             }
         }
@@ -552,7 +553,7 @@ ssh_programm =
                         p.StandardInput.BaseStream.Write(script, 0, script.Length);
                         p.StandardInput.Close();
                     }
-                    catch (IOException) { } // ssh ist schon beendet, der Grund steht in stderr
+                    catch (IOException) { } // ssh has already exited, the reason is in stderr
 
                     var parser = new MetricsParser();
                     string line;
@@ -577,13 +578,13 @@ ssh_programm =
         public static string ExplainSshError(string e)
         {
             if (e.Contains("IDENTIFICATION HAS CHANGED"))
-                return "Host-Key des Servers hat sich geändert! Nur nach Prüfung akzeptieren.";
-            if (e.Contains("Host key verification failed")) return "Server noch unbekannt: einmal per ssh im Terminal verbinden";
-            if (e.Contains("UNPROTECTED PRIVATE KEY")) return "Key-Datei ist für andere lesbar, Rechte einschränken";
-            if (e.Contains("Permission denied")) return "SSH-Login abgelehnt: Benutzer, Key oder Passphrase prüfen";
-            if (e.Contains("timed out")) return "SSH-Zeitüberschreitung";
+                return "The server's host key has changed! Accept it only after verifying.";
+            if (e.Contains("Host key verification failed")) return "Server not known yet: connect once via ssh in a terminal";
+            if (e.Contains("UNPROTECTED PRIVATE KEY")) return "Key file is readable by others, restrict its permissions";
+            if (e.Contains("Permission denied")) return "SSH login denied: check user, key or passphrase";
+            if (e.Contains("timed out")) return "SSH timed out";
             string[] lines = e.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            return lines.Length == 0 ? "SSH-Verbindung beendet" : "SSH: " + lines[lines.Length - 1];
+            return lines.Length == 0 ? "SSH connection closed" : "SSH: " + lines[lines.Length - 1];
         }
 
         void Accept(Metrics m)
@@ -599,18 +600,18 @@ ssh_programm =
             }
             if (m.Cpu != null) Alarm("CPU", m.Cpu.Value, m.Time);
             Alarm("RAM", m.Ram, m.Time);
-            Alarm("Festplatte", m.Disk, m.Time);
+            Alarm("Disk", m.Disk, m.Time);
         }
 
-        // Meldet einmal nach anhaltend kritischem Wert. Erst 5 Punkte unter der Grenze wieder scharf.
+        // Notifies once after a sustained critical value. Re-arms only 5 points below the limit.
         public void Alarm(string what, double value, DateTime now)
         {
             if (value >= Cfg.Critical)
             {
                 if (!criticalSince.ContainsKey(what)) criticalSince[what] = now;
                 if ((now - criticalSince[what]).TotalMinutes >= Cfg.AlarmMinutes && alarmed.Add(what))
-                    Say(true, Cfg.Name + ": " + what + " bei " + Math.Round(value) + " %",
-                        "Seit mindestens " + Cfg.AlarmMinutes + " Min. über " + Cfg.Critical + " %.");
+                    Say(true, Cfg.Name + ": " + what + " at " + Math.Round(value) + " %",
+                        "For at least " + Cfg.AlarmMinutes + " min above " + Cfg.Critical + " %.");
             }
             else
             {
@@ -622,10 +623,10 @@ ssh_programm =
         public static string Duration(double sec)
         {
             var t = TimeSpan.FromSeconds(Math.Max(0, sec));
-            if (t.TotalDays >= 1) return (int)t.TotalDays + " T " + t.Hours + " Std";
-            if (t.TotalHours >= 1) return (int)t.TotalHours + " Std " + t.Minutes + " Min";
-            if (t.TotalMinutes >= 1) return (int)t.TotalMinutes + " Min";
-            return (int)t.TotalSeconds + " Sek";
+            if (t.TotalDays >= 1) return (int)t.TotalDays + " d " + t.Hours + " h";
+            if (t.TotalHours >= 1) return (int)t.TotalHours + " h " + t.Minutes + " min";
+            if (t.TotalMinutes >= 1) return (int)t.TotalMinutes + " min";
+            return (int)t.TotalSeconds + " s";
         }
     }
 }

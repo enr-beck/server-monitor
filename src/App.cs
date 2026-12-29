@@ -1,4 +1,4 @@
-// Oberfläche: Tray-Icon, Menü und Detailfenster.
+// User interface: tray icon, menu and details window.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,8 +24,10 @@ namespace ServerTray
             using (var mutex = new Mutex(true, @"Local\ServerTray-HetznerMonitor", out first))
             {
                 if (!first) return;
-                // 12288 = TLS 1.3, in diesem Compiler noch ohne Namen
+                // 12288 = TLS 1.3, which has no name in this compiler yet
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
+                // English number format to match the English texts
+                Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new TrayApp());
@@ -74,7 +76,7 @@ namespace ServerTray
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 using (var r = Round(new RectangleF(0, 0, size, size), size * 0.2f)) g.FillPath(b, r);
-                // Text als Kontur, exakt eingepasst und zentriert
+                // Text as an outline, fitted exactly and centered
                 using (var ff = new FontFamily("Segoe UI"))
                     path.AddString(text, ff, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
                 RectangleF box = path.GetBounds();
@@ -96,7 +98,7 @@ namespace ServerTray
         {
             IntPtr h = bmp.GetHicon();
             Icon old = ni.Icon;
-            using (Icon tmp = Icon.FromHandle(h)) ni.Icon = (Icon)tmp.Clone(); // Clone ist eine eigene Kopie
+            using (Icon tmp = Icon.FromHandle(h)) ni.Icon = (Icon)tmp.Clone(); // Clone is an independent copy
             DestroyIcon(h);
             if (old != null) old.Dispose();
         }
@@ -117,14 +119,14 @@ namespace ServerTray
         {
             switch (s.State)
             {
-                case State.NotConfigured: return "Nicht eingerichtet";
-                case State.Starting: return "Verbinde …";
+                case State.NotConfigured: return "Not configured";
+                case State.Starting: return "Connecting …";
                 case State.Down:
-                    return "Nicht erreichbar" + (s.DownSince == null ? "" :
-                        " seit " + ServerMonitor.Duration((DateTime.UtcNow - s.DownSince.Value).TotalSeconds));
-                case State.LocalOffline: return "Eigenes Internet gestört";
-                case State.Degraded: return "Erreichbar, mit Störung";
-                default: return "Erreichbar";
+                    return "Unreachable" + (s.DownSince == null ? "" :
+                        " for " + ServerMonitor.Duration((DateTime.UtcNow - s.DownSince.Value).TotalSeconds));
+                case State.LocalOffline: return "Your own internet is down";
+                case State.Degraded: return "Reachable, with problems";
+                default: return "Reachable";
             }
         }
     }
@@ -152,8 +154,8 @@ namespace ServerTray
             get
             {
                 var p = base.CreateParams;
-                p.ClassStyle |= 0x20000;   // Schatten
-                p.ExStyle |= 0x80;         // nicht in Alt+Tab
+                p.ClassStyle |= 0x20000;   // shadow
+                p.ExStyle |= 0x80;         // hidden from Alt+Tab
                 return p;
             }
         }
@@ -163,7 +165,7 @@ namespace ServerTray
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            int round = 2; // runde Ecken ab Windows 11, ältere Versionen ignorieren das
+            int round = 2; // rounded corners on Windows 11, older versions ignore this
             DwmSetWindowAttribute(Handle, 33, ref round, 4);
         }
 
@@ -212,7 +214,7 @@ namespace ServerTray
             Render(e.Graphics);
         }
 
-        // Zeichnet den Inhalt und liefert die Höhe. Ohne Graphics wird nur gemessen.
+        // Draws the content and returns the height. Without Graphics it only measures.
         int Render(Graphics g)
         {
             float x = 18 * k, w = 284 * k, y = 16 * k;
@@ -232,20 +234,20 @@ namespace ServerTray
                 Metrics m = Snap.Metrics;
                 if (m != null)
                 {
-                    Bar(g, "CPU", m.Cpu, m.Cpu == null ? "misst …" : Pct(m.Cpu.Value), norm, text, track, x, ref y, w);
+                    Bar(g, "CPU", m.Cpu, m.Cpu == null ? "measuring …" : Pct(m.Cpu.Value), norm, text, track, x, ref y, w);
                     Bar(g, "RAM", m.Ram, Gb(m.MemUsedKb) + " / " + Gb(m.MemTotalKb) + " GB   " + Pct(m.Ram), norm, text, track, x, ref y, w);
-                    Bar(g, "Festplatte " + Cfg.Disk, m.Disk, Gb(m.DiskUsedKb) + " / " + Gb(m.DiskTotalKb) + " GB   " + Pct(m.Disk), norm, text, track, x, ref y, w);
+                    Bar(g, "Disk " + Cfg.Disk, m.Disk, Gb(m.DiskUsedKb) + " / " + Gb(m.DiskTotalKb) + " GB   " + Pct(m.Disk), norm, text, track, x, ref y, w);
                     if (Snap.CpuHistory.Length > 1)
                     {
                         string span = ServerMonitor.Duration((Snap.CpuHistory.Length - 1) * Cfg.Interval);
-                        Label(g, "CPU-Verlauf, letzte " + span, norm, dim, x, y, w, false); y += 22 * k;
+                        Label(g, "CPU history, last " + span, norm, dim, x, y, w, false); y += 22 * k;
                         Spark(g, x, y, w, 36 * k, track, dim); y += 46 * k;
                     }
-                    Row(g, "Load (1/5/15 Min)", m.Load1.ToString("0.00") + "  " + m.Load5.ToString("0.00") + "  " + m.Load15.ToString("0.00"), norm, dim, text, x, ref y, w);
-                    if (m.Cores > 0) Row(g, "CPU-Kerne", m.Cores.ToString(), norm, dim, text, x, ref y, w);
-                    Row(g, "Läuft seit", ServerMonitor.Duration(m.UptimeSeconds), norm, dim, text, x, ref y, w);
+                    Row(g, "Load (1/5/15 min)", m.Load1.ToString("0.00") + "  " + m.Load5.ToString("0.00") + "  " + m.Load15.ToString("0.00"), norm, dim, text, x, ref y, w);
+                    if (m.Cores > 0) Row(g, "CPU cores", m.Cores.ToString(), norm, dim, text, x, ref y, w);
+                    Row(g, "Uptime", ServerMonitor.Duration(m.UptimeSeconds), norm, dim, text, x, ref y, w);
                 }
-                if (Snap.LatencyMs != null) Row(g, "Antwortzeit", Snap.LatencyMs + " ms", norm, dim, text, x, ref y, w);
+                if (Snap.LatencyMs != null) Row(g, "Response time", Snap.LatencyMs + " ms", norm, dim, text, x, ref y, w);
                 if (Cfg.Url != "" && Snap.UrlDetail != "") Row(g, "Website", Snap.UrlDetail, norm, dim, Snap.UrlOk == false ? (dark ? Color.FromArgb(255, 120, 115) : Ui.Red) : text, x, ref y, w);
 
                 string note = Snap.ConfigProblem ?? (m == null ? Snap.SshError : null);
@@ -319,29 +321,29 @@ namespace ServerTray
         public TrayApp()
         {
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Details anzeigen", null, delegate { ShowFlyout(); });
-            menu.Items.Add("Jetzt prüfen", null, delegate { monitor.CheckNow(); });
+            menu.Items.Add("Show details", null, delegate { ShowFlyout(); });
+            menu.Items.Add("Check now", null, delegate { monitor.CheckNow(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Konfiguration öffnen", null, delegate { OpenConfig(); });
-            menu.Items.Add("Konfiguration neu laden", null, delegate { Load(); ShowFlyout(); });
-            autostart = new ToolStripMenuItem("Mit Windows starten", null, delegate { ToggleAutostart(); });
+            menu.Items.Add("Open configuration", null, delegate { OpenConfig(); });
+            menu.Items.Add("Reload configuration", null, delegate { Load(); ShowFlyout(); });
+            autostart = new ToolStripMenuItem("Start with Windows", null, delegate { ToggleAutostart(); });
             menu.Items.Add(autostart);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Beenden", null, delegate { Quit(); });
+            menu.Items.Add("Quit", null, delegate { Quit(); });
             menu.Opening += delegate { autostart.Checked = AutostartValue() != null; };
 
             icon.ContextMenuStrip = menu;
             icon.MouseClick += delegate(object o, MouseEventArgs e)
             {
                 if (e.Button != MouseButtons.Left) return;
-                // Der Klick aufs Icon schließt ein offenes Fenster schon durch den Fokusverlust.
+                // Clicking the icon already closes an open window because it loses focus.
                 if ((DateTime.UtcNow - flyout.HiddenAt).TotalMilliseconds > 300) ShowFlyout();
             };
             icon.BalloonTipClicked += delegate { ShowFlyout(); };
 
             bool firstRun = !File.Exists(ConfigPath);
             if (firstRun) File.WriteAllText(ConfigPath, Config.Template, new UTF8Encoding(true));
-            // Wurde das Programm verschoben, zeigt der Autostart danach auf den neuen Ort.
+            // If the program was moved, update the autostart entry to the new location.
             string run = AutostartValue();
             if (run != null && run != Quoted()) SetAutostart(true);
 

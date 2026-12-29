@@ -1,11 +1,11 @@
-# Persönliche Serverdaten
+# Personal server details
 config.ini
 
-# Schlüssel gehören nie ins Repo
+# Keys never belong in the repo
 *.pem
 *.key
 id_*
 
-# Build-Ergebnis
+# Build output
 *.exe
 *.pdb
