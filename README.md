@@ -2,6 +2,8 @@
 
 A small Windows tray app (`ServerTray.exe`) that shows CPU, RAM and disk usage of a Linux server via SSH and notifies you when it goes down.
 
+<img src="docs/screenshot.png" width="320" alt="Details window with CPU, RAM and disk usage, CPU history, load, uptime and response time">
+
 - **No agent:** nothing to install on the server, a regular SSH user is enough
 - **At a glance:** CPU load as a number in the tray, color-coded by the highest value of CPU, RAM and disk
 - **Details on click:** usage, CPU history, load, uptime and response time
